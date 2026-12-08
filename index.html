@@ -27,6 +27,7 @@ canvas{display:block;width:min(100%,calc(100svh - 340px));min-width:min(100%,250
 .stick::after{content:"";width:28px;height:28px;border-radius:50%;border:1px solid #8aa6cd;background:#465f85;position:absolute;transform:translate(var(--stick-x,0px),var(--stick-y,0px));pointer-events:none}
 .stick span{align-self:end;margin-bottom:5px}
 .drive-actions{display:grid;gap:5px;flex:1;max-width:128px}.drive-actions button{min-height:43px;white-space:nowrap}.guide{text-align:center;font-size:.72rem;color:var(--muted);margin:6px 0 0}
+@media(max-width:540px) and (orientation:portrait){canvas{width:100%;min-width:0}}
 @media(max-width:350px){.controls{gap:4px}.stick{width:62px;height:62px}#pad{grid-template-columns:repeat(3,44px)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
@@ -60,32 +61,36 @@ const names=['銀行','郵局','書店','醫院','超市','公園','車站','咖
 const icons=['🏦','📮','📚','🏥','🛒','🌳','🚉','☕','🏫','🍜','💊','🏨','🥬','🎬','📖','🚓'];
 // Waypoints include every block traversed in a multi-step instruction.
 const missions=[
-  {text:'找出郵局右下方的地點。', target:6},
-  {text:'從銀行往右走，經過郵局，再往右走一格。', target:2, origin:0, via:[1,2]},
-  {text:'前往超市和車站中間的地點。', target:5},
-  {text:'前往學校正下方的地點。', target:12},
-  {text:'從醫院往下走兩格。', target:11, origin:3, via:[7,11]},
-  {text:'前往餐廳右邊、旅館左邊的地點。', target:10},
-  {text:'找出電影院左上方的地點。', target:8},
-  {text:'從公園往下走兩格，再往右走一格。', target:14, origin:5, via:[9,13,14]},
-  {text:'前往咖啡廳正上方的地點。', target:3},
-  {text:'前往圖書館正東方、緊鄰圖書館的地點。', target:15},
-  {text:'找出車站左上方的地點。', target:1},
-  {text:'從市場往北走三格，再往東走一格。', target:1, origin:12, via:[8,4,0,1]}
+  {text:'找出郵局右下方的地點。', target:6, voice:'post-office'},
+  {text:'從銀行往右走，經過郵局，再往右走一格。', target:2, voice:'bank', origin:0, via:[1,2]},
+  {text:'前往超市和車站中間的地點。', target:5, voice:'between'},
+  {text:'前往學校正下方的地點。', target:12, voice:'school'},
+  {text:'從醫院往下走兩格。', target:11, voice:'hospital', origin:3, via:[7,11]},
+  {text:'前往餐廳右邊、旅館左邊的地點。', target:10, voice:'restaurant'},
+  {text:'送到電影院左上方的地點，也就是從電影院往左一格、往上一格的位置。', target:8, voice:'cinema'},
+  {text:'從公園往下走兩格，再往右走一格。', target:14, voice:'park', origin:5, via:[9,13,14]},
+  {text:'前往咖啡廳正上方的地點。', target:3, voice:'cafe'},
+  {text:'前往圖書館正東方、緊鄰圖書館的地點。', target:15, voice:'library'},
+  {text:'送到車站左上方的地點，也就是從車站往左一格、往上一格的位置。', target:1, voice:'station'},
+  {text:'從市場往北走三格，再往東走一格。', target:1, voice:'market', origin:12, via:[8,4,0,1]}
 ];
 const center=index=>({x:index%4*cell+50,y:Math.floor(index/4)*cell+50});
 const directions={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 const keys=new Set(), pointers=new Map();
 const joystick={id:null,x:0,y:0};
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let state, audio, speaking=null, last=0;
-const speechAvailable=Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+const missionVoice=new Audio();
+missionVoice.preload='auto';
+let state, audio, voiceRequest=0, last=0;
 const status=message=>{if($('msg').textContent!==message)$('msg').textContent=message;};
 const current=()=>state.order[state.index];
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const bound=(value,min,max)=>Math.max(min,Math.min(max,value));
 const round=(x,y,w,h,r)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();};
-const pauseSpeech=()=>{if(speechAvailable){speaking=null;speechSynthesis.cancel();}};
+function stopVoice() {
+  voiceRequest++;
+  missionVoice.pause();
+}
 function sound(notes) {
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio)return;
@@ -101,27 +106,19 @@ function sound(notes) {
     });
   } catch { /* Audio is optional. */ }
 }
-function say() {
-  if(!current())return;
-  if(!speechAvailable){status('這個瀏覽器無法播放中文語音。');return;}
-  pauseSpeech();
-  const utterance=new SpeechSynthesisUtterance(current().text);
-  const voices=speechSynthesis.getVoices();
-  const voice=voices.find(v=>v.lang.toLowerCase().replace('_','-')==='zh-tw') ||
-    voices.find(v=>v.lang.toLowerCase().startsWith('zh'));
-  if(voice)utterance.voice=voice;
-  utterance.lang='zh-TW';utterance.rate=.9;
-  speaking=utterance;
-  utterance.onend=()=>{if(speaking===utterance)speaking=null;};
-  utterance.onerror=event=>{
-    if(speaking!==utterance)return;
-    speaking=null;
-    if(event.error!=='interrupted'&&event.error!=='canceled'){
-      if(state.listening){state.listening=false;missionUI();}
-      status('目前無法播放中文語音，請閱讀文字指令。');
-    }
-  };
-  speechSynthesis.speak(utterance);
+async function say() {
+  const mission=current();
+  if(!mission)return;
+  stopVoice();
+  const request=voiceRequest;
+  const url=new URL(`voice/${mission.voice}.mp3`,document.baseURI).href;
+  if(missionVoice.src!==url)missionVoice.src=url;
+  else missionVoice.currentTime=0;
+  try {
+    await missionVoice.play();
+  } catch {
+    if(request===voiceRequest)status('語音暫時無法播放。請按「重聽指令」再試一次。');
+  }
 }
 function missionUI() {
   const mission=current();
@@ -168,11 +165,11 @@ function start() {
     vertical:i>=3,lane:(i%3+1)*cell+(i%2?6:-6),travel:Math.random()*size,
     speed:(i%2?1:-1)*(56+i*10), color:['#ff718c','#74aef9','#f8bc65'][i%3]
   }));
-  state.coins=shuffle(Array.from({length:16},(_,i)=>({x:(i%4)*cell+74,y:Math.floor(i/4)*cell+77}))).slice(0,10);
+  state.coins=shuffle(Array.from({length:16},(_,i)=>({x:(i%4)*cell+80,y:Math.floor(i/4)*cell+19}))).slice(0,10);
   status('出發！注意來車。');hud();sound([392,587]);enterMission();
 }
 function end(success) {
-  state.running=false;state.needsPaint=true;pauseSpeech();resetInput();hud();missionUI();
+  state.running=false;state.needsPaint=true;stopVoice();resetInput();hud();missionUI();
   status(success?`全數送達！得分 ${state.score}`:`任務結束！得分 ${state.score}`);
   sound(success?[523,659,784,1047]:[330,245]);
 }
@@ -258,7 +255,6 @@ for(const [id,action] of [['boost',sprint],['deliver',deliver]]){
   button.addEventListener('click',event=>{if(event.pointerType!=='touch')action();});
 }
 $('hide').onclick=()=>{
-  if(!speechAvailable){status('這個瀏覽器不支援語音，請使用文字指令。');return;}
   state.listening=!state.listening;missionUI();if(state.listening&&current())say();
 };
 function carPoint(car) {return car.vertical?{x:car.lane,y:car.travel}:{x:car.travel,y:car.lane};}
@@ -327,7 +323,9 @@ function paintCity() {
       for(const dx of [-26,-18,16,24]){round(x+dx,y-25,4,8,1);round(x+dx,y-12,4,5,1);}
     }
     ctx.textAlign='center';ctx.font='23px system-ui';ctx.fillText(icons[i],x,y+6);
-    ctx.fillStyle='#e8f5ff';ctx.font='bold 13px system-ui';ctx.fillText(name,x,y+27);
+    ctx.fillStyle='#121b30';round(x-38,y+12,76,26,5);
+    ctx.fillStyle='#ffffff';ctx.font='bold 23px system-ui';
+    ctx.textBaseline='middle';ctx.fillText(name,x,y+25);ctx.textBaseline='alphabetic';
   });
   ctx.restore();
   scenery.getContext('2d').drawImage(canvas,0,0);
