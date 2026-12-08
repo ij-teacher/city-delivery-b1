@@ -1,1 +1,385 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>城市快遞 B1</title><style>*{box-sizing:border-box}body{margin:0;background:#10182d;color:white;font:16px system-ui;text-align:center;touch-action:none}main{max-width:540px;margin:auto;padding:10px}h2{margin:4px;color:#5ef4df}canvas{width:100%;max-height:53vh;object-fit:contain;background:#24334b;border-radius:16px}button{background:#33476b;color:white;border:0;border-radius:12px;padding:12px;font:bold 18px system-ui;touch-action:none}button:active{background:#08a68d}#mission{background:#263954;padding:10px;border-radius:12px;min-height:65px}#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px auto;max-width:330px}.accent{background:#087f72}#hud{font-weight:bold;color:#ffe079;margin:8px}#msg{height:25px;color:#5ef4df}</style><main><h2>城市快遞 · 極速 B1</h2><div id="hud"></div><div id="mission"></div><button id="voice">🔊 聽任務</button> <button id="hide">隱藏文字</button> <button id="start" class="accent">開始／重玩</button><canvas id="c" width="400" height="400"></canvas><div id="msg">按開始接單！</div><div id="pad"><button id="boost">⚡ 衝刺</button><button data-d="up">▲</button><button id="deliver" class="accent">送達</button><button data-d="left">◀</button><button data-d="down">▼</button><button data-d="right">▶</button></div><small>按住方向鍵移動，避開車輛，靠近目的地後按送達。</small></main><script>const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),names=['銀行','郵局','書店','醫院','超市','公園','車站','咖啡廳','學校','餐廳','藥局','旅館','市場','電影院','圖書館','警察局'],icons=['🏦','📮','📚','🏥','🛒','🌳','🚉','☕','🏫','🍜','💊','🏨','🥬','🎬','📖','🚓'],qs=[['郵局的斜右下方是哪個地方？',6],['從銀行往右經過郵局，再往右一格。',2],['超市和車站之間的地方。',5],['學校正下方的地方。',12],['醫院往下兩格的地方。',11],['餐廳右邊、旅館左邊的地方。',10],['電影院的斜左上方。',8],['從公園往下兩格，再往右一格。',14],['咖啡廳正上方的地方。',3],['圖書館右邊的地方。',15],['車站斜左上方的地方。',1],['從市場往上三格，再向右一格。',1]];let p={x:200,y:200},keys={},cars=[],coins=[],particles=[],score=0,life=3,time=60,idx=0,order=[],run=false,hidden=false,last=0,hit=0,boost=0,combo=0,ac;function tone(f){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();let o=ac.createOscillator(),v=ac.createGain();o.frequency.value=f;v.gain.value=.07;o.connect(v);v.connect(ac.destination);o.start();v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15);o.stop(ac.currentTime+.16)}catch(e){}}function say(){if(!order.length)return;let u=new SpeechSynthesisUtterance(order[idx][0]);u.lang='zh-TW';u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}function ui(){$('hud').textContent='⏱ '+Math.ceil(time)+'　❤️ '+life+'　🪙 '+score+'　連擊 '+combo;$('mission').textContent=order.length?(hidden?'聽語音，找到目的地！':order[idx][0]):'準備接單！'}function start(){p={x:200,y:200};score=0;life=3;time=60;idx=0;combo=0;hit=0;boost=0;order=qs.slice().sort(()=>Math.random()-.5);cars=Array.from({length:6},(_,i)=>({x:Math.random()*400,y:100*(i%3+1),v:(i%2?1:-1)*(65+i*10),vertical:i>2}));coins=Array.from({length:9},()=>({x:20+Math.random()*360,y:20+Math.random()*360}));run=true;$('msg').textContent='出發！';ui();say()}function deliver(){if(!run)return;let t=order[idx][1],x=t%4*100+50,y=Math.floor(t/4)*100+50;if(Math.hypot(p.x-x,p.y-y)<48){combo++;score+=100+combo*20;time=Math.min(75,time+5);tone(880);$('msg').textContent='送達成功！＋5秒';for(let i=0;i<18;i++)particles.push({x:p.x,y:p.y,vx:(Math.random()-.5)*180,vy:(Math.random()-.5)*180,t:.6});idx++;if(idx===order.length){run=false;idx--; $('msg').textContent='全部完成！得分 '+score}else say()}else{combo=0;time=Math.max(0,time-4);tone(180);$('msg').textContent='位置不對或距離太遠！－4秒'}ui()}$('start').onclick=start;$('voice').onclick=say;$('hide').onclick=()=>{hidden=!hidden;ui()};$('deliver').onclick=deliver;$('boost').onclick=()=>{if(run&&boost<=0){boost=1.3;tone(550)}};document.querySelectorAll('[data-d]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.d]=true};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.d]=false});onkeydown=e=>{let k=e.key.replace('Arrow','').toLowerCase();if(['up','down','left','right'].includes(k)){e.preventDefault();keys[k]=true}if(e.code==='Space'){e.preventDefault();deliver()}};onkeyup=e=>keys[e.key.replace('Arrow','').toLowerCase()]=false;function frame(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;if(run){time-=dt;hit=Math.max(0,hit-dt);boost=Math.max(0,boost-dt);let v=boost>0?235:115;p.x=Math.max(12,Math.min(388,p.x+((keys.right?1:0)-(keys.left?1:0))*v*dt));p.y=Math.max(12,Math.min(388,p.y+((keys.down?1:0)-(keys.up?1:0))*v*dt));cars.forEach(a=>{a.x=(a.x+a.v*dt+430)%430-15;let x=a.vertical?a.y:a.x,y=a.vertical?a.x:a.y;if(hit===0&&Math.hypot(p.x-x,p.y-y)<18){life--;hit=1.8;combo=0;tone(120);$('msg').textContent='撞車！小心！'}});coins=coins.filter(a=>{if(Math.hypot(p.x-a.x,p.y-a.y)<16){score+=10;tone(660);return false}return true});if(time<=0||life<=0){run=false;time=Math.max(0,time);$('msg').textContent='任務結束！得分 '+score}ui()}g.fillStyle='#26364b';g.fillRect(0,0,400,400);for(let i=0;i<16;i++){let x=i%4*100,y=Math.floor(i/4)*100;g.fillStyle=i===5?'#28674f':'#3b5269';g.beginPath();g.roundRect(x+12,y+12,76,76,10);g.fill();g.font='25px system-ui';g.textAlign='center';g.fillText(icons[i],x+50,y+46);g.fillStyle='white';g.font='bold 14px system-ui';g.fillText(names[i],x+50,y+69)}g.strokeStyle='#b5a76b';g.setLineDash([8,8]);for(let i=1;i<4;i++){g.beginPath();g.moveTo(i*100,0);g.lineTo(i*100,400);g.moveTo(0,i*100);g.lineTo(400,i*100);g.stroke()}g.setLineDash([]);coins.forEach(a=>{g.fillStyle='#ffcf42';g.beginPath();g.arc(a.x,a.y,6,0,7);g.fill()});cars.forEach(a=>{g.fillStyle='#ff536b';let x=a.vertical?a.y:a.x,y=a.vertical?a.x:a.y;g.fillRect(x-9,y-7,18,14)});g.globalAlpha=hit>0&&Math.floor(hit*10)%2?0.3:1;g.fillStyle=boost>0?'#ffdc55':'#5ef4df';g.beginPath();g.arc(p.x,p.y,13,0,7);g.fill();g.font='21px system-ui';g.fillText('🛵',p.x,p.y+7);g.globalAlpha=1;particles=particles.filter(a=>{a.t-=dt;a.x+=a.vx*dt;a.y+=a.vy*dt;g.fillStyle='#ffdf65';g.fillRect(a.x,a.y,4,4);return a.t>0});requestAnimationFrame(frame)}ui();requestAnimationFrame(frame)</script></html>
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11152a">
+<title>城市快遞：極速任務 B1</title>
+<style>
+:root{color-scheme:dark;--bg:#11152a;--panel:#1b2440;--edge:#34456c;--text:#f5f8ff;--muted:#b6c5e3;--mint:#65f4d3;--gold:#ffd668;--pink:#ff7f9c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#283762,var(--bg) 68%);color:var(--text);font:16px system-ui,sans-serif}
+main{width:min(100%,540px);margin:auto;padding:10px max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+h1{font-size:clamp(1.05rem,5vw,1.6rem);margin:0 0 8px;letter-spacing:.025em}h1 span{color:var(--mint)}
+.stats,.actions,.controls{display:flex;gap:6px}.stats>div{flex:1;border:1px solid var(--edge);border-radius:9px;background:#171f37;padding:4px 2px;text-align:center;font-size:.75rem;color:var(--muted)}
+output{display:block;color:var(--gold);font:bold 1.04rem ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.mission{background:var(--panel);border:1px solid var(--edge);border-left:4px solid var(--mint);border-radius:10px;padding:7px 10px;margin:7px 0;min-height:59px;font-weight:700}
+#progress{display:block;color:var(--mint);font-size:.72rem;margin-bottom:2px}
+.actions>button{flex:1;min-height:40px;font-size:.85rem}button{cursor:pointer;background:#2b3c61;color:var(--text);border:1px solid #455d88;border-radius:9px;font:700 1rem system-ui;padding:5px;touch-action:manipulation}
+button:active,button.held{background:#4772a0}button[aria-pressed=true]{background:#124943;border-color:var(--mint)}button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.accent{background:var(--mint);color:#112921;border-color:var(--mint)}button:disabled{opacity:.55;cursor:default}
+.map{margin-top:7px;display:grid;place-items:center;background:#141e35;border:1px solid var(--edge);border-radius:13px;overflow:hidden}
+canvas{display:block;width:min(100%,calc(100svh - 340px));min-width:min(100%,250px);max-width:440px;aspect-ratio:1}
+#msg{min-height:27px;margin:4px 0 1px;color:var(--mint);font-size:.85rem;text-align:center}
+.controls{justify-content:space-between;align-items:center;gap:9px;margin:auto;max-width:420px}
+#pad{display:grid;grid-template-columns:repeat(3,minmax(44px,54px));grid-template-rows:repeat(2,44px);gap:4px}
+#pad button,.stick{touch-action:none;user-select:none;-webkit-user-select:none}#pad [data-d=up]{grid-column:2}#pad [data-d=left]{grid-column:1}
+.stick{position:relative;display:grid;place-items:center;width:76px;height:76px;flex:none;border:2px solid #617898;border-radius:50%;background:radial-gradient(circle,#324665,#1b2a49);color:var(--muted);font-size:.68rem}
+.stick::after{content:"";width:28px;height:28px;border-radius:50%;border:1px solid #8aa6cd;background:#465f85;position:absolute;transform:translate(var(--stick-x,0px),var(--stick-y,0px));pointer-events:none}
+.stick span{align-self:end;margin-bottom:5px}
+.drive-actions{display:grid;gap:5px;flex:1;max-width:128px}.drive-actions button{min-height:43px;white-space:nowrap}.guide{text-align:center;font-size:.72rem;color:var(--muted);margin:6px 0 0}
+@media(max-width:350px){.controls{gap:4px}.stick{width:62px;height:62px}#pad{grid-template-columns:repeat(3,44px)}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main>
+<h1>城市快遞：<span>極速任務 B1</span></h1>
+<div class="stats" aria-label="遊戲狀態">
+  <div>剩餘秒數<output id="time">60</output></div><div>生命<output id="life">3</output></div><div>得分<output id="score">0</output></div><div>連送<output id="combo">0</output></div>
+</div>
+<div class="mission" aria-live="polite"><small id="progress">派送面板</small><div id="mission">準備接單！</div></div>
+<div class="actions">
+  <button id="voice" disabled>重聽指令</button><button id="hide" aria-pressed="false">純聽力</button><button id="start" class="accent">開始接單</button>
+</div>
+<div class="map"><canvas id="c" width="800" height="800" aria-label="四乘四城市地圖，上方是北方，下方是南方。"></canvas></div>
+<p id="msg" role="status">按「開始接單」出發。</p>
+<div class="controls">
+  <div id="stick" class="stick" aria-hidden="true"><span>搖桿</span></div>
+  <div id="pad" aria-label="方向鍵">
+    <button data-d="up" aria-label="往上">▲</button><button data-d="left" aria-label="往左">◀</button><button data-d="down" aria-label="往下">▼</button><button data-d="right" aria-label="往右">▶</button>
+  </div>
+  <div class="drive-actions"><button id="boost" disabled>⚡ 衝刺</button><button id="deliver" class="accent" disabled>送達</button></div>
+</div>
+<p class="guide">拖曳搖桿或按住方向鍵。避開車輛，靠近目的地再送達。</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const canvas=$('c'), ctx=canvas.getContext('2d'), size=400, cell=100;
+const names=['銀行','郵局','書店','醫院','超市','公園','車站','咖啡廳','學校','餐廳','藥局','旅館','市場','電影院','圖書館','警察局'];
+const icons=['🏦','📮','📚','🏥','🛒','🌳','🚉','☕','🏫','🍜','💊','🏨','🥬','🎬','📖','🚓'];
+// Waypoints include every block traversed in a multi-step instruction.
+const missions=[
+  {text:'找出郵局右下方的地點。', target:6},
+  {text:'從銀行往右走，經過郵局，再往右走一格。', target:2, origin:0, via:[1,2]},
+  {text:'前往超市和車站中間的地點。', target:5},
+  {text:'前往學校正下方的地點。', target:12},
+  {text:'從醫院往下走兩格。', target:11, origin:3, via:[7,11]},
+  {text:'前往餐廳右邊、旅館左邊的地點。', target:10},
+  {text:'找出電影院左上方的地點。', target:8},
+  {text:'從公園往下走兩格，再往右走一格。', target:14, origin:5, via:[9,13,14]},
+  {text:'前往咖啡廳正上方的地點。', target:3},
+  {text:'前往圖書館正東方、緊鄰圖書館的地點。', target:15},
+  {text:'找出車站左上方的地點。', target:1},
+  {text:'從市場往北走三格，再往東走一格。', target:1, origin:12, via:[8,4,0,1]}
+];
+const center=index=>({x:index%4*cell+50,y:Math.floor(index/4)*cell+50});
+const directions={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+const keys=new Set(), pointers=new Map();
+const joystick={id:null,x:0,y:0};
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let state, audio, speaking=null, last=0;
+const speechAvailable=Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+const status=message=>{if($('msg').textContent!==message)$('msg').textContent=message;};
+const current=()=>state.order[state.index];
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const bound=(value,min,max)=>Math.max(min,Math.min(max,value));
+const round=(x,y,w,h,r)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();};
+const pauseSpeech=()=>{if(speechAvailable){speaking=null;speechSynthesis.cancel();}};
+function sound(notes) {
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return;
+  try {
+    audio??=new Audio();
+    if(audio.state==='suspended')audio.resume().catch(()=>{});
+    const now=audio.currentTime;
+    notes.forEach((frequency,index)=>{
+      const osc=audio.createOscillator(), gain=audio.createGain(), at=now+index*.08;
+      osc.type='triangle';osc.frequency.value=frequency;
+      gain.gain.setValueAtTime(.065,at);gain.gain.exponentialRampToValueAtTime(.001,at+.13);
+      osc.connect(gain);gain.connect(audio.destination);osc.start(at);osc.stop(at+.14);
+    });
+  } catch { /* Audio is optional. */ }
+}
+function say() {
+  if(!current())return;
+  if(!speechAvailable){status('這個瀏覽器無法播放中文語音。');return;}
+  pauseSpeech();
+  const utterance=new SpeechSynthesisUtterance(current().text);
+  const voices=speechSynthesis.getVoices();
+  const voice=voices.find(v=>v.lang.toLowerCase().replace('_','-')==='zh-tw') ||
+    voices.find(v=>v.lang.toLowerCase().startsWith('zh'));
+  if(voice)utterance.voice=voice;
+  utterance.lang='zh-TW';utterance.rate=.9;
+  speaking=utterance;
+  utterance.onend=()=>{if(speaking===utterance)speaking=null;};
+  utterance.onerror=event=>{
+    if(speaking!==utterance)return;
+    speaking=null;
+    if(event.error!=='interrupted'&&event.error!=='canceled'){
+      if(state.listening){state.listening=false;missionUI();}
+      status('目前無法播放中文語音，請閱讀文字指令。');
+    }
+  };
+  speechSynthesis.speak(utterance);
+}
+function missionUI() {
+  const mission=current();
+  $('mission').textContent=mission?(state.listening?'聽語音，完成派送！':mission.text):'準備接單！';
+  $('progress').textContent=mission?`任務 ${state.index+1}／${state.order.length}${mission.via?' · 路線 '+state.step+'／'+mission.via.length:''}`:'派送面板';
+  $('hide').setAttribute('aria-pressed',String(state.listening));
+  $('voice').disabled=!mission;
+  $('deliver').disabled=!state.running;
+  $('start').textContent=state.running?'重新開始':'開始接單';
+}
+function hud() {
+  const values={time:Math.ceil(state.time),life:state.life,score:state.score,combo:state.combo};
+  for(const [id,value] of Object.entries(values))if($(id).textContent!==String(value))$(id).textContent=value;
+  const boost=$('boost'), ready=state.cooldown<=0;
+  const disabled=!state.running||!ready;
+  if(boost.disabled!==disabled)boost.disabled=disabled;
+  const text=ready?'⚡ 衝刺':`⚡ ${Math.ceil(state.cooldown)} 秒`;
+  if(boost.textContent!==text)boost.textContent=text;
+}
+function shuffle(items) {
+  const copy=[...items];
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [copy[i],copy[j]]=[copy[j],copy[i]];
+  }
+  return copy;
+}
+function fresh(listening=false) {
+  return {player:{x:200,y:200}, order:[],index:0,step:0,listening,running:false,time:60,life:3,score:0,combo:0,hit:0,boost:0,cooldown:0,cars:[],coins:[],particles:[],clock:0,trail:0};
+}
+function enterMission() {
+  const mission=current();
+  state.step=0;
+  if(mission.origin!==undefined)state.player=center(mission.origin);
+  missionUI();
+  say();
+}
+function start() {
+  resetInput();
+  state=fresh(state.listening);
+  state.running=true;
+  state.order=shuffle(missions);
+  state.cars=Array.from({length:6},(_,i)=>({
+    vertical:i>=3,lane:(i%3+1)*cell+(i%2?6:-6),travel:Math.random()*size,
+    speed:(i%2?1:-1)*(56+i*10), color:['#ff718c','#74aef9','#f8bc65'][i%3]
+  }));
+  state.coins=shuffle(Array.from({length:16},(_,i)=>({x:(i%4)*cell+74,y:Math.floor(i/4)*cell+77}))).slice(0,10);
+  status('出發！注意來車。');hud();sound([392,587]);enterMission();
+}
+function end(success) {
+  state.running=false;state.needsPaint=true;pauseSpeech();resetInput();hud();missionUI();
+  status(success?`全數送達！得分 ${state.score}`:`任務結束！得分 ${state.score}`);
+  sound(success?[523,659,784,1047]:[330,245]);
+}
+function burst(x,y,color,count=12) {
+  if(reducedMotion.matches)return;
+  for(let i=0;i<count;i++){
+    const angle=Math.random()*2*Math.PI,speed=25+Math.random()*115;
+    state.particles.push({x,y,dx:Math.cos(angle)*speed,dy:Math.sin(angle)*speed,age:.45,color});
+  }
+}
+function deliver() {
+  if(!state.running)return;
+  const mission=current();
+  if(distance(state.player,center(mission.target))>26 || (mission.via&&state.step<mission.via.length)){
+    state.combo=0;state.time=Math.max(0,state.time-4);sound([180]);
+    const incomplete=mission.via&&state.step<mission.via.length;
+    status(incomplete?'請依序走完路線。－4 秒':'還沒到目的地。－4 秒');
+    if(!state.time)end(false);else hud();
+    return;
+  }
+  state.combo++;state.score+=100+state.combo*20;state.time=Math.min(75,state.time+5);
+  burst(state.player.x,state.player.y,'#ffd668',20);
+  status('送達成功！＋5 秒');sound([523,659,880]);
+  state.index++;
+  if(!current())end(true);else enterMission();
+  hud();
+}
+function sprint() {
+  if(!state.running||state.cooldown>0)return;
+  state.boost=.85;state.cooldown=3.5;sound([440,660]);hud();
+}
+function resetInput() {
+  keys.clear();pointers.clear();endStick();document.querySelectorAll('.held').forEach(button=>button.classList.remove('held'));
+}
+function endStick() {
+  joystick.id=null;joystick.x=joystick.y=0;
+  $('stick').style.removeProperty('--stick-x');$('stick').style.removeProperty('--stick-y');
+}
+function moveStick(event) {
+  const bounds=$('stick').getBoundingClientRect();
+  const x=event.clientX-bounds.left-bounds.width/2,y=event.clientY-bounds.top-bounds.height/2;
+  const length=Math.hypot(x,y), amount=Math.max(length,24);
+  joystick.x=length>5?x/amount:0;joystick.y=length>5?y/amount:0;
+  $('stick').style.setProperty('--stick-x',`${joystick.x*19}px`);
+  $('stick').style.setProperty('--stick-y',`${joystick.y*19}px`);
+}
+$('stick').onpointerdown=event=>{
+  if(joystick.id!==null)return;
+  joystick.id=event.pointerId;$('stick').setPointerCapture(event.pointerId);moveStick(event);
+};
+$('stick').onpointermove=event=>{if(event.pointerId===joystick.id)moveStick(event);};
+for(const type of ['pointerup','pointercancel','lostpointercapture']){
+  $('stick').addEventListener(type,event=>{if(event.pointerId===joystick.id)endStick();});
+}
+document.querySelectorAll('[data-d]').forEach(button=>{
+  button.onpointerdown=event=>{
+    button.setPointerCapture(event.pointerId);pointers.set(event.pointerId,button.dataset.d);button.classList.add('held');
+  };
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,event=>{
+    pointers.delete(event.pointerId);
+    button.classList.toggle('held',[...pointers.values()].includes(button.dataset.d));
+  });
+});
+addEventListener('keydown',event=>{
+  if(event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.key.startsWith('Arrow')){
+    const direction=event.key.slice(5).toLowerCase();
+    if(directions[direction]){event.preventDefault();keys.add(direction);}
+  } else if(state.running&&!event.repeat&&!event.target.closest('button')){
+    if(event.code==='Space'){event.preventDefault();deliver();}
+    if(event.key==='Shift'){event.preventDefault();sprint();}
+  }
+});
+addEventListener('keyup',event=>keys.delete(event.key.slice(5).toLowerCase()));
+addEventListener('blur',resetInput);
+document.addEventListener('visibilitychange',()=>{last=0;if(document.hidden)resetInput();});
+$('start').onclick=start;$('voice').onclick=say;
+for(const [id,action] of [['boost',sprint],['deliver',deliver]]){
+  const button=$(id);
+  button.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='touch'&&!button.disabled){event.preventDefault();action();}
+  });
+  button.addEventListener('click',event=>{if(event.pointerType!=='touch')action();});
+}
+$('hide').onclick=()=>{
+  if(!speechAvailable){status('這個瀏覽器不支援語音，請使用文字指令。');return;}
+  state.listening=!state.listening;missionUI();if(state.listening&&current())say();
+};
+function carPoint(car) {return car.vertical?{x:car.lane,y:car.travel}:{x:car.travel,y:car.lane};}
+function update(dt) {
+  state.time=Math.max(0,state.time-dt);state.hit=Math.max(0,state.hit-dt);
+  state.boost=Math.max(0,state.boost-dt);state.cooldown=Math.max(0,state.cooldown-dt);
+  const held=new Set([...keys,...pointers.values()]);
+  let {x,y}=joystick;
+  for(const direction of held){x+=directions[direction][0];y+=directions[direction][1];}
+  const player=state.player,length=Math.hypot(x,y),speed=state.boost?245:132;
+  if(length>.05){
+    player.x=bound(player.x+x/Math.max(1,length)*speed*dt,10,390);
+    player.y=bound(player.y+y/Math.max(1,length)*speed*dt,10,390);
+    state.heading=Math.atan2(y,x);
+    state.trail-=dt;
+    if(state.boost&&state.trail<=0){burst(player.x,player.y,'#65f4d3',2);state.trail=.035;}
+  }
+  const mission=current();
+  const waypoint=mission.via?.[state.step];
+  if(waypoint!==undefined&&distance(player,center(waypoint))<27){
+    state.step++;missionUI();sound([392,523]);burst(player.x,player.y,'#65f4d3',7);
+    status(state.step===mission.via.length?'到達路線終點，可以送達！':'已通過途經點，繼續前進。');
+  }
+  for(const car of state.cars){
+    car.travel+=car.speed*dt;
+    if(car.travel>424)car.travel=-24;
+    if(car.travel<-24)car.travel=424;
+    if(!state.hit&&distance(player,carPoint(car))<16){
+      state.life--;state.hit=1.65;state.combo=0;status('撞到車了！－1 生命');sound([145,105]);burst(player.x,player.y,'#ff7f9c');
+    }
+  }
+  state.coins=state.coins.filter(coin=>{
+    if(distance(player,coin)>14)return true;
+    state.score+=10;sound([740,990]);burst(coin.x,coin.y,'#ffd668',8);return false;
+  });
+  if(!state.time||!state.life)end(false);
+  hud();
+}
+const scenery=document.createElement('canvas');
+scenery.width=scenery.height=800;
+function paintCity() {
+  ctx.save();ctx.setTransform(2,0,0,2,0,0);
+  ctx.fillStyle='#192239';ctx.fillRect(0,0,size,size);
+  for(const axis of [100,200,300]){
+    ctx.fillStyle='#303e56';ctx.fillRect(axis-9,0,18,size);ctx.fillRect(0,axis-9,size,18);
+    ctx.strokeStyle='#b6a575';ctx.lineWidth=1;ctx.setLineDash([4,7]);
+    ctx.beginPath();ctx.moveTo(axis,0);ctx.lineTo(axis,size);ctx.moveTo(0,axis);ctx.lineTo(size,axis);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#9baacc';
+    for(const cross of [100,200,300])for(let stripe=-6;stripe<=6;stripe+=4){
+      ctx.fillRect(axis+stripe,cross-15,2,4);ctx.fillRect(axis+11,cross+stripe,4,2);
+    }
+  }
+  names.forEach((name,i)=>{
+    const {x,y}=center(i), park=i===5;
+    const hue=[['#30446a','#49638d'],['#3b3459','#60547e'],['#263f58','#375d71'],['#463851','#6d5167']][i%4];
+    ctx.fillStyle='#101727';round(x-38,y-36,78,78,9);
+    ctx.fillStyle=park?'#28574f':hue[0];round(x-39,y-39,78,78,9);
+    ctx.fillStyle=park?'#639176':hue[1];round(x-35,y-34,70,48,6);
+    ctx.fillStyle=park?'#2a7057':'#25354f';round(x-35,y-34,70,4,2);
+    if(park){
+      for(const [dx,dy] of [[-23,-17],[22,-20],[25,4]]){
+        ctx.fillStyle='#76bb82';ctx.beginPath();ctx.arc(x+dx,y+dy,6,0,Math.PI*2);ctx.fill();
+      }
+    }else{
+      ctx.fillStyle=i%2?'#f8bb92':'#9bdbf8';
+      for(const dx of [-26,-18,16,24]){round(x+dx,y-25,4,8,1);round(x+dx,y-12,4,5,1);}
+    }
+    ctx.textAlign='center';ctx.font='23px system-ui';ctx.fillText(icons[i],x,y+6);
+    ctx.fillStyle='#e8f5ff';ctx.font='bold 13px system-ui';ctx.fillText(name,x,y+27);
+  });
+  ctx.restore();
+  scenery.getContext('2d').drawImage(canvas,0,0);
+}
+function paint() {
+  ctx.drawImage(scenery,0,0);
+  ctx.save();ctx.scale(2,2);
+  for(const coin of state.coins){
+    const spin=reducedMotion.matches?1:Math.max(.32,Math.abs(Math.cos(state.clock*5+coin.x)));
+    ctx.save();ctx.translate(coin.x,coin.y);ctx.scale(spin,1);
+    ctx.fillStyle='#ffdb69';round(-6,-7,12,14,6);
+    ctx.fillStyle='#ad6a25';round(-1,-4,2,8,1);
+    ctx.restore();
+  }
+  for(const car of state.cars){
+    const pos=carPoint(car);
+    ctx.save();ctx.translate(pos.x,pos.y);ctx.rotate((car.vertical?Math.PI/2:0)+(car.speed<0?Math.PI:0));
+    ctx.fillStyle='#161b29';round(-10,-5,23,13,4);
+    ctx.fillStyle=car.color;round(-11,-7,23,13,4);
+    ctx.fillStyle='#263f58';round(-1,-5,7,9,2);
+    ctx.fillStyle='#fff3be';ctx.fillRect(9,-5,3,2);ctx.fillRect(9,2,3,2);
+    ctx.restore();
+  }
+  for(const particle of state.particles){
+    ctx.globalAlpha=particle.age/.45;ctx.fillStyle=particle.color;round(particle.x,particle.y,3,3,1);
+  }
+  ctx.globalAlpha=1;
+  const {x,y}=state.player;
+  if(state.hit&&!reducedMotion.matches&&Math.floor(state.hit*12)%2)ctx.globalAlpha=.4;
+  ctx.save();ctx.translate(x,y);ctx.rotate(state.heading??0);
+  ctx.fillStyle='#101729';round(-13,-6,26,14,5);
+  ctx.fillStyle=state.boost?'#ffd668':'#65f4d3';round(-13,-6,25,12,5);
+  ctx.fillStyle='#1c3454';round(-9,-5,8,10,2);
+  ctx.fillStyle='#f5f8ff';ctx.beginPath();ctx.arc(3,0,5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#243955';ctx.fillRect(4,-4,3,8);
+  ctx.restore();ctx.globalAlpha=1;
+  ctx.fillStyle='#14223a';round(5,5,25,17,4);
+  ctx.fillStyle='#bff0e9';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.fillText('北 ↑',17,17);
+  ctx.restore();
+}
+function frame(now) {
+  const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+  state.clock+=dt;
+  if(state.running)update(dt);
+  state.particles=state.particles.filter(p=>{
+    p.age-=dt;p.x+=p.dx*dt;p.y+=p.dy*dt;return p.age>0;
+  });
+  if(state.running||state.particles.length||state.needsPaint){paint();state.needsPaint=false;}
+  requestAnimationFrame(frame);
+}
+state=fresh();paintCity();paint();missionUI();hud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
